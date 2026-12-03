@@ -1,18 +1,23 @@
 /* kredit-maliki: Template oleh Maliki Saputra (@malikisaputra) — https://malikisaputra.biz.id. Lisensi Nonkomersial Maliki Studio: wajib kredit, dilarang dijual (lihat LICENSE). */
-/* Iuran & Kas RT — logika aplikasi (tanpa build, tanpa library).
-   Peta: 1. util · 2. data & simpan · 3. tema/customizer · 4. render · 5. aksi · 6. ekspor */
+/* Iuran & Kas RT — logika aplikasi dengan penyimpanan server Supabase + akses Admin vs Anggota. */
 /* KONFIG gambar: ganti logo cukup timpa img/logo-rt.svg (atau ubah path ke .png/.jpg). */
 var KONFIG = {
   logo: 'img/logo-rt.svg',             // logo RT: header + laporan cetak
   contohBukti: 'img/contoh-bukti.svg', // contoh rasio foto bukti bayar (3:4)
   maksFoto: 400                        // sisi terpanjang foto bukti (px) sebelum disimpan
 };
+
+var SUPABASE_URL = 'https://sbksaiftwnbgssdgirmk.supabase.co';
+var SUPABASE_ANON_KEY = 'sb_publishable_dMdGv2QdtKPHYqmFtH4MxQ_LqWGb0I1';
+var TABEL_STATE = 'kas_rt_state';
+var ID_DOKUMEN = 'utama';
+
 (function () {
   'use strict';
   /* ========== 1. Util ========== */
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
-  var KUNCI = 'iuran-kas-rt-data', KUNCI_MODE = 'iuran-kas-rt-mode';
+  var KUNCI_MODE = 'iuran-kas-rt-mode';
   var BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   var GERAK = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   function rp(n) { return 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID'); }
@@ -38,21 +43,158 @@ var KONFIG = {
     kosong: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 3 3 5-6"/></svg>'
   };
 
-  /* ========== 2. Data & simpan ========== */
+  /* ========== 2. Data, Auth Admin & Simpan Server ========== */
+  var sb = (window.supabase && SUPABASE_URL.indexOf('http') === 0)
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    : null;
+
   var D;
-  function muat() {
-    try { D = JSON.parse(localStorage.getItem(KUNCI) || 'null'); } catch (e) { D = null; }
-    if (!D || !Array.isArray(D.warga)) D = window.DATA_CONTOH();
-    migrasi(D);
+  var adalahAdmin = false;
+  var sedangMenyimpan = false;
+
+  function setStatusMuat(teks, tampil) {
+    var el = $('#statusServer');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'statusServer';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      el.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9999;padding:8px 16px;border-radius:999px;background:#10291c;color:#ffffff;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.22);display:none;';
+      document.body.appendChild(el);
+    }
+    el.textContent = teks || 'Memuat data dari server...';
+    el.style.display = tampil ? 'block' : 'none';
   }
-  // Tambah field baru di sini supaya data lama tetap terbaca.
+
+  function wajibAdmin() {
+    if (adalahAdmin) return true;
+    toast('Mode anggota: hanya admin yang dapat mengubah data');
+    return false;
+  }
+
+  function dataKosong() {
+    return { versi: 1, pengaturan: { iuran: 50000, batas: 10, bendahara: 'Bendahara RT', bayarKe: '' }, warga: [], bayar: {}, bukti: {}, kas: [] };
+  }
+
   function migrasi(d) {
     d.versi = d.versi || 1;
     d.pengaturan = Object.assign({ iuran: 50000, batas: 10, bendahara: 'Bendahara RT', bayarKe: '' }, d.pengaturan || {});
     d.bayar = d.bayar || {}; d.bukti = d.bukti || {}; d.kas = d.kas || [];
     d.warga.forEach(function (w) { w.blok = w.blok || 'A'; w.no = w.no || ''; w.hp = w.hp || ''; });
   }
-  function simpan() { try { localStorage.setItem(KUNCI, JSON.stringify(D)); } catch (e) { toast('Gagal menyimpan: penyimpanan browser penuh atau diblokir'); } }
+
+  async function cekSesiAdmin() {
+    if (!sb) { adalahAdmin = false; renderHakAkses(); return; }
+    try {
+      var res = await sb.auth.getSession();
+      var user = res && res.data && res.data.session && res.data.session.user;
+      adalahAdmin = !!(user && user.app_metadata && user.app_metadata.role === 'admin');
+    } catch (e) {
+      adalahAdmin = false;
+    }
+    renderHakAkses();
+  }
+
+  async function loginAdmin(email, password) {
+    if (!sb) { toast('Konfigurasi Supabase belum diisi'); return false; }
+    setStatusMuat('Memeriksa akun admin...', true);
+    try {
+      var res = await sb.auth.signInWithPassword({ email: email, password: password });
+      if (res.error) return false;
+      await cekSesiAdmin();
+      return true;
+    } finally {
+      setStatusMuat('', false);
+    }
+  }
+
+  async function logoutAdmin() {
+    if (!sb) return;
+    setStatusMuat('Keluar dari sesi admin...', true);
+    try {
+      await sb.auth.signOut();
+      adalahAdmin = false;
+      renderHakAkses();
+      toast('Beralih ke mode anggota (hanya baca)');
+    } finally {
+      setStatusMuat('', false);
+    }
+  }
+
+  function renderHakAkses() {
+    var btnAdmin = $('#btnAdmin');
+    if (btnAdmin) {
+      btnAdmin.textContent = adalahAdmin ? 'Keluar Admin' : 'Login Admin';
+      btnAdmin.setAttribute('aria-pressed', String(adalahAdmin));
+    }
+    var elemenAdmin = ['#btnTambahWarga', '#btnAtur', '#formKas', '#impJson'];
+    elemenAdmin.forEach(function (sel) {
+      var el = $(sel);
+      if (el) el.hidden = !adalahAdmin;
+    });
+    $$('[data-hapus-kas], .bukti-btn').forEach(function (el) {
+      el.disabled = !adalahAdmin;
+      el.style.opacity = adalahAdmin ? '' : '0.45';
+    });
+  }
+
+  async function muat() {
+    if (!sb) {
+      D = typeof window.DATA_CONTOH === 'function' ? window.DATA_CONTOH() : dataKosong();
+      migrasi(D);
+      return;
+    }
+    setStatusMuat('Memuat data dari server...', true);
+    try {
+      var res = await sb.from(TABEL_STATE).select('data').eq('id', ID_DOKUMEN).maybeSingle();
+      if (res.error) {
+        console.error('Gagal memuat dari server:', res.error.message);
+        toast('Gagal memuat data dari server');
+        D = dataKosong();
+        migrasi(D);
+        return;
+      }
+      if (res.data && res.data.data && Array.isArray(res.data.data.warga)) {
+        D = res.data.data;
+        migrasi(D);
+      } else {
+        D = typeof window.DATA_CONTOH === 'function' ? window.DATA_CONTOH() : dataKosong();
+        migrasi(D);
+        if (adalahAdmin) await simpan();
+      }
+    } finally {
+      setStatusMuat('', false);
+    }
+  }
+
+  async function simpan() {
+    if (!wajibAdmin()) return false;
+    if (!sb) { toast('Supabase belum terkonfigurasi'); return false; }
+    if (sedangMenyimpan) return false;
+    sedangMenyimpan = true;
+    setStatusMuat('Menyimpan ke server...', true);
+    try {
+      var res = await sb.from(TABEL_STATE).upsert({
+        id: ID_DOKUMEN,
+        data: D,
+        updated_at: new Date().toISOString()
+      });
+      if (res.error) {
+        console.error('Gagal menyimpan ke server:', res.error.message);
+        toast('Gagal menyimpan ke server');
+        return false;
+      }
+      return true;
+    } catch (e) {
+      console.error('Kesalahan jaringan:', e);
+      toast('Koneksi ke server bermasalah');
+      return false;
+    } finally {
+      sedangMenyimpan = false;
+      setStatusMuat('', false);
+    }
+  }
+
   var kini = new Date();
   var S = { tahun: kini.getFullYear(), bulan: kini.getMonth(), saring: 'semua', cari: '', tab: 'ingat' };
   function bk() { return kunciBulan(S.tahun, S.bulan); }
@@ -64,7 +206,10 @@ var KONFIG = {
     var belum = D.warga.filter(function (w) { return !lunasDi(b, w.id); });
     return { lunas: lunas, belum: belum, total: D.warga.length, kurang: belum.length * D.pengaturan.iuran, terkumpul: kasBulan(b).iuran };
   }
-  function setLunas(w, b, lunas, tgl) {
+  async function setLunas(w, b, lunas, tgl) {
+    if (!wajibAdmin()) return false;
+    var cadanganBayar = JSON.parse(JSON.stringify(D.bayar));
+    var cadanganKas = JSON.parse(JSON.stringify(D.kas));
     var ref = b + ':' + w.id;
     D.kas = D.kas.filter(function (x) { return x.ref !== ref; });
     D.bayar[b] = D.bayar[b] || {};
@@ -73,7 +218,9 @@ var KONFIG = {
       D.bayar[b][w.id] = t;
       D.kas.push({ id: idBaru('k'), tgl: t, jenis: 'masuk', ket: 'Iuran ' + w.nama, jumlah: Number(D.pengaturan.iuran) || 0, ref: ref });
     } else delete D.bayar[b][w.id];
-    simpan();
+    var ok = await simpan();
+    if (!ok) { D.bayar = cadanganBayar; D.kas = cadanganKas; return false; }
+    return true;
   }
 
   /* ========== 3. Tema (kontrak customizer Maliki Studio) ========== */
@@ -163,7 +310,7 @@ var KONFIG = {
   var saldoTampil = 0;
   var tokenHitung = 0;
   function hitungNaik(el, dari, ke) {
-    var token = ++tokenHitung; // animasi baru membatalkan yang lama
+    var token = ++tokenHitung;
     if (!GERAK || dari === ke) { el.textContent = ribu(ke); return; }
     var mulai = performance.now(), lama = 700;
     (function langkah(t) {
@@ -227,9 +374,9 @@ var KONFIG = {
     var b = bk(), r = rekap(b), list = wargaTersaring();
     $('#nSemua').textContent = r.total; $('#nBelum').textContent = r.belum.length; $('#nLunas').textContent = r.lunas.length;
     $('#judulDaftar').textContent = 'Iuran ' + namaBulan(b);
-    $('#subDaftar').textContent = rp(D.pengaturan.iuran) + '/KK · batas tgl ' + D.pengaturan.batas + ' · ketuk nama untuk lunas';
+    $('#subDaftar').textContent = rp(D.pengaturan.iuran) + '/KK · batas tgl ' + D.pengaturan.batas + (adalahAdmin ? ' · ketuk nama untuk lunas' : ' · mode baca anggota');
     var ul = $('#listWarga');
-    if (!D.warga.length) { ul.innerHTML = '<li class="kosong">' + IK.kosong + '<b>Belum ada warga</b>Klik tombol "+ Warga" untuk menambah KK pertama.</li>'; return; }
+    if (!D.warga.length) { ul.innerHTML = '<li class="kosong">' + IK.kosong + '<b>Belum ada warga</b>' + (adalahAdmin ? 'Klik tombol "+ Warga" untuk menambah KK pertama.' : 'Belum ada data warga di server.') + '</li>'; return; }
     if (!list.length) {
       var semua = S.saring === 'belum' && !S.cari;
       ul.innerHTML = '<li class="kosong">' + IK.kosong + '<b>' + (semua ? 'Semua warga sudah lunas' : 'Tidak ada yang cocok') + '</b>' + (semua ? 'Terima kasih, bulan ' + BULAN[S.bulan] + ' beres.' : 'Coba kata kunci atau saringan lain.') + '</li>';
@@ -241,16 +388,17 @@ var KONFIG = {
       html += barisHTML(w, i++);
     });
     ul.innerHTML = html;
+    renderHakAkses();
   }
   function pesanPengingat(w) {
-    var p = D.pengaturan, b = bk();
+    var p = D.pengaturan, b = bk(), namaRT = (window.TEMA && TEMA.nama) || '';
     return 'Assalamualaikum / Salam sejahtera, Bapak/Ibu ' + w.nama + ' (rumah ' + rumah(w) + ').\n\n' +
-      'Mohon maaf mengganggu. Sekadar mengingatkan iuran warga ' + (window.TEMA.nama || '') + ' bulan ' + namaBulan(b) + ' sebesar ' + rp(p.iuran) + ', batas tanggal ' + p.batas + '.' +
+      'Mohon maaf mengganggu. Sekadar mengingatkan iuran warga ' + namaRT + ' bulan ' + namaBulan(b) + ' sebesar ' + rp(p.iuran) + ', batas tanggal ' + p.batas + '.' +
       (p.bayarKe ? '\nPembayaran: ' + p.bayarKe + '.' : '') + '\n\nKalau sudah bayar, abaikan pesan ini ya. Terima kasih banyak.\n— ' + p.bendahara;
   }
   function pesanGrup() {
-    var b = bk(), r = rekap(b), p = D.pengaturan;
-    var t = '*Rekap Iuran ' + namaBulan(b) + '*\n' + (window.TEMA.nama || '') + '\n\n' +
+    var b = bk(), r = rekap(b), p = D.pengaturan, namaRT = (window.TEMA && TEMA.nama) || '';
+    var t = '*Rekap Iuran ' + namaBulan(b) + '*\n' + namaRT + '\n\n' +
       'Sudah lunas: ' + r.lunas.length + ' dari ' + r.total + ' KK\nTerkumpul: ' + rp(r.terkumpul) + '\n';
     if (r.belum.length) {
       t += '\nBelum bayar (' + r.belum.length + ' KK):\n' + r.belum.map(function (w, i) { return (i + 1) + '. ' + rumah(w) + ' — ' + w.nama; }).join('\n') +
@@ -259,11 +407,11 @@ var KONFIG = {
     return t + '\n\nTerima kasih,\n' + p.bendahara;
   }
   function pesanLaporan() {
-    var b = bk(), r = rekap(b), kb = kasBulan(b);
+    var b = bk(), r = rekap(b), kb = kasBulan(b), namaRT = (window.TEMA && TEMA.nama) || '';
     var awal = saldo(b + '-00'), akhir = awal + kb.masuk - kb.keluar;
     var tr = D.kas.filter(function (x) { return x.tgl.slice(0, 7) === b; }).sort(function (x, y) { return x.tgl < y.tgl ? -1 : 1; });
     var lain = tr.filter(function (x) { return x.jenis === 'masuk' && !x.ref; }), kel = tr.filter(function (x) { return x.jenis === 'keluar'; });
-    var t = '*LAPORAN KAS ' + namaBulan(b).toUpperCase() + '*\n' + (window.TEMA.nama || '') + '\n\n' +
+    var t = '*LAPORAN KAS ' + namaBulan(b).toUpperCase() + '*\n' + namaRT + '\n\n' +
       'Saldo awal: ' + rp(awal) + '\n\n*Pemasukan*\n• Iuran warga (' + r.lunas.length + '/' + r.total + ' KK): ' + rp(kb.iuran) + '\n' +
       lain.map(function (x) { return '• ' + x.ket + ': ' + rp(x.jumlah); }).join('\n') + (lain.length ? '\n' : '') +
       'Total masuk: ' + rp(kb.masuk) + '\n\n*Pengeluaran*\n' +
@@ -285,11 +433,12 @@ var KONFIG = {
     var L = pesanLaporan();
     $('#lapRingkas').innerHTML = '<div><small>Saldo awal</small><b>' + rp(L.awal) + '</b></div><div><small>Masuk</small><b>' + rp(L.kb.masuk) + '</b></div><div><small>Keluar</small><b>' + rp(L.kb.keluar) + '</b></div><div class="sorot-akhir"><small>Saldo akhir</small><b>' + rp(L.akhir) + '</b></div>';
     $('#pesanLap').textContent = L.teks;
-    var f = $('#formKas'); if (!f.tgl.value || f.tgl.value.slice(0, 7) !== b) f.tgl.value = b === hariIni().slice(0, 7) ? hariIni() : b + '-01';
+    var f = $('#formKas'); if (f && (!f.tgl.value || f.tgl.value.slice(0, 7) !== b)) f.tgl.value = b === hariIni().slice(0, 7) ? hariIni() : b + '-01';
+    renderHakAkses();
   }
   function perbaruiTeks() { renderSisi(); }
   function render() {
-    renderPahlawan(); renderBulan(); renderDaftar(); renderSisi(); tandaiBagian();
+    renderPahlawan(); renderBulan(); renderDaftar(); renderSisi(); tandaiBagian(); renderHakAkses();
     $('#subBendahara').textContent = D.pengaturan.bendahara;
     if (bagianSorot) sorot(bagianSorot);
   }
@@ -307,47 +456,84 @@ var KONFIG = {
     function cadangan() { var a = document.createElement('textarea'); a.value = teks; a.setAttribute('readonly', ''); a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); } catch (e) {} a.remove(); }
     (navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(teks).catch(cadangan) : Promise.resolve(cadangan())).then(function () { toast(label + ' tersalin, tinggal tempel di WhatsApp'); });
   }
-  // Logo RT dari KONFIG; gagal dimuat -> inisial nama RT.
   function pasangLogo() {
     $$('[data-logo]').forEach(function (im) {
       im.onerror = function () { var s = document.createElement('span'); s.className = 'logo-inisial'; s.textContent = inisial(($('[data-tema-nama]') || {}).textContent || 'RT') || 'RT'; im.replaceWith(s); };
       im.src = KONFIG.logo;
     });
   }
-  // Foto bukti bayar opsional: diperkecil via canvas (<= KONFIG.maksFoto px), disimpan sebagai dataURL.
   function kecilkan(file, cb) {
     var r = new FileReader();
     r.onload = function () { var im = new Image(); im.onload = function () { var k = Math.min(1, KONFIG.maksFoto / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); cb(c.toDataURL('image/jpeg', 0.75)); }; im.onerror = function () { toast('Berkas bukan gambar'); }; im.src = r.result; };
     r.readAsDataURL(file);
   }
   function pilihFoto(w, b) {
+    if (!wajibAdmin()) return;
     var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
-    inp.onchange = function () { if (!inp.files[0]) return; kecilkan(inp.files[0], function (u) { D.bukti[b] = D.bukti[b] || {}; D.bukti[b][w.id] = u; simpan(); renderDaftar(); toast('Foto bukti ' + w.nama + ' tersimpan'); }); };
+    inp.onchange = async function () {
+      if (!inp.files[0]) return;
+      kecilkan(inp.files[0], async function (u) {
+        var lama = D.bukti[b] && D.bukti[b][w.id];
+        D.bukti[b] = D.bukti[b] || {};
+        D.bukti[b][w.id] = u;
+        var ok = await simpan();
+        if (!ok) {
+          if (lama) D.bukti[b][w.id] = lama; else delete D.bukti[b][w.id];
+          return;
+        }
+        renderDaftar();
+        toast('Foto bukti ' + w.nama + ' tersimpan di server');
+      });
+    };
     inp.click();
   }
   function kelolaBukti(w) {
     var b = bk(), f = D.bukti[b] && D.bukti[b][w.id];
     if (!f) { pilihFoto(w, b); return; }
     var lp = document.createElement('div'); lp.className = 'bukti-lihat'; lp.setAttribute('role', 'dialog'); lp.setAttribute('aria-label', 'Foto bukti ' + w.nama);
-    lp.innerHTML = '<figure><img src="' + f + '" alt="Foto bukti bayar ' + esc(w.nama) + '"><figcaption>' + esc(w.nama) + ' · ' + namaBulan(b) + '</figcaption><div class="baris-aksi"><button class="btn" type="button" data-a="ganti">Ganti</button><button class="btn btn-garis" type="button" data-a="hapus">Hapus</button><button class="btn btn-garis" type="button" data-a="tutup">Tutup</button></div></figure>';
-    lp.onclick = function (e) { var a = e.target.closest('[data-a]'); if (!a && e.target !== lp) return; lp.remove(); if (!a) return; a = a.dataset.a; if (a === 'ganti') pilihFoto(w, b); if (a === 'hapus') { delete D.bukti[b][w.id]; simpan(); renderDaftar(); } };
+    lp.innerHTML = '<figure><img src="' + f + '" alt="Foto bukti bayar ' + esc(w.nama) + '"><figcaption>' + esc(w.nama) + ' · ' + namaBulan(b) + '</figcaption><div class="baris-aksi">' +
+      (adalahAdmin ? '<button class="btn" type="button" data-a="ganti">Ganti</button><button class="btn btn-garis" type="button" data-a="hapus">Hapus</button>' : '') +
+      '<button class="btn btn-garis" type="button" data-a="tutup">Tutup</button></div></figure>';
+    lp.onclick = async function (e) {
+      var a = e.target.closest('[data-a]'); if (!a && e.target !== lp) return; lp.remove(); if (!a) return;
+      a = a.dataset.a;
+      if (a === 'ganti') pilihFoto(w, b);
+      if (a === 'hapus') {
+        if (!wajibAdmin()) return;
+        var lama = D.bukti[b][w.id];
+        delete D.bukti[b][w.id];
+        var ok = await simpan();
+        if (!ok) { D.bukti[b][w.id] = lama; return; }
+        renderDaftar();
+      }
+    };
     document.body.appendChild(lp); lp.querySelector('[data-a="tutup"]').focus();
   }
   pasangLogo();
-  // Ketuk baris = lunas / batal, dengan Urungkan.
-  $('#listWarga').addEventListener('click', function (e) {
+
+  $('#listWarga').addEventListener('click', async function (e) {
     var wa = e.target.closest('[data-wa]');
     if (wa) { bukaPengingat(cariWarga(wa.getAttribute('data-wa'))); return; }
     var bt = e.target.closest('[data-bukti]');
     if (bt) { kelolaBukti(cariWarga(bt.getAttribute('data-bukti'))); return; }
     var k = e.target.closest('.ketuk'); if (!k) return;
+    if (!wajibAdmin()) return;
     var li = k.closest('.baris'), w = cariWarga(li.dataset.id), b = bk(), l = lunasDi(b, w.id), tglLama = l ? D.bayar[b][w.id] : null;
-    setLunas(w, b, !l);
+    var ok = await setLunas(w, b, !l);
+    if (!ok) return;
     li.classList.toggle('lunas', !l); li.classList.remove('denyut'); void li.offsetWidth; li.classList.add('denyut');
     k.setAttribute('aria-pressed', String(!l));
     setTimeout(function () { renderDaftar(); fokusBaris(w.id); }, S.saring === 'semua' && !S.cari ? 0 : 380);
     renderPahlawan(); renderBulan(); renderSisi();
-    toast(w.nama + (l ? ' dibatalkan' : ' lunas ' + rp(D.pengaturan.iuran)), { label: 'Urungkan', fn: function () { setLunas(w, b, l, tglLama); render(); fokusBaris(w.id); } });
+    toast(w.nama + (l ? ' dibatalkan' : ' lunas ' + rp(D.pengaturan.iuran)), {
+      label: 'Urungkan',
+      fn: async function () {
+        if (!wajibAdmin()) return;
+        await setLunas(w, b, l, tglLama);
+        render();
+        fokusBaris(w.id);
+      }
+    });
   });
   function fokusBaris(id) { var el = $('.baris[data-id="' + id + '"] .ketuk'); if (el && document.activeElement && document.activeElement.closest && !document.activeElement.closest('.baris[data-id="' + id + '"]')) { if (document.activeElement === document.body || document.activeElement.closest('.daftar')) el.focus({ preventScroll: true }); } }
   function cariWarga(id) { return D.warga.filter(function (w) { return w.id === id; })[0]; }
@@ -360,7 +546,7 @@ var KONFIG = {
   });
   $('#tahunMundur').onclick = function () { S.tahun--; render(); };
   $('#tahunMaju').onclick = function () { S.tahun++; render(); };
-  // Tab samping dengan penanda geser.
+
   function pilihTab(id, fokus) {
     S.tab = id; var tabs = $$('.seg [role="tab"]');
     tabs.forEach(function (t, i) { var on = t.dataset.tab === id; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; $('#' + t.getAttribute('aria-controls')).hidden = !on; if (on) { $('.seg-penanda').style.transform = 'translateX(' + (i * 100) + '%)'; if (fokus) t.focus(); } });
@@ -378,29 +564,46 @@ var KONFIG = {
     else window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener');
   };
   $('#cetakLap').onclick = function () { window.print(); };
-  // Form kas
+
   function angka(v) { return Number(String(v).replace(/\D/g, '')) || 0; }
   $('#formKas').jumlah.addEventListener('input', function () { var n = angka(this.value); this.value = n ? ribu(n) : ''; });
-  $('#formKas').addEventListener('submit', function (e) {
-    e.preventDefault(); var f = this, g = $('#galatKas'), n = angka(f.jumlah.value), ket = f.ket.value.trim();
+  $('#formKas').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    if (!wajibAdmin()) return;
+    var f = this, g = $('#galatKas'), n = angka(f.jumlah.value), ket = f.ket.value.trim();
     [f.ket, f.jumlah, f.tgl].forEach(function (x) { x.removeAttribute('aria-invalid'); });
     var salah = !ket ? f.ket : !n ? f.jumlah : !f.tgl.value ? f.tgl : null;
     if (salah) { salah.setAttribute('aria-invalid', 'true'); g.textContent = !ket ? 'Isi keterangan transaksi.' : !n ? 'Jumlah harus lebih dari 0.' : 'Pilih tanggal.'; salah.focus(); return; }
     g.textContent = '';
     var x = { id: idBaru('k'), tgl: f.tgl.value, jenis: f.jenis.value, ket: ket, jumlah: n };
-    D.kas.push(x); simpan();
+    D.kas.push(x);
+    var ok = await simpan();
+    if (!ok) { D.kas.pop(); return; }
     f.ket.value = ''; f.jumlah.value = '';
     if (x.tgl.slice(0, 7) !== bk()) { var p = x.tgl.split('-'); S.tahun = +p[0]; S.bulan = +p[1] - 1; }
     render(); toast((x.jenis === 'masuk' ? 'Pemasukan ' : 'Pengeluaran ') + rp(n) + ' dicatat');
   });
-  $('#listKas').addEventListener('click', function (e) {
+  $('#listKas').addEventListener('click', async function (e) {
     var h = e.target.closest('[data-hapus-kas]'); if (!h) return;
+    if (!wajibAdmin()) return;
     var id = h.getAttribute('data-hapus-kas'), idx = -1, x;
     D.kas.forEach(function (k, i) { if (k.id === id) { idx = i; x = k; } });
-    if (!x) return; D.kas.splice(idx, 1); simpan(); render();
-    toast('Transaksi dihapus', { label: 'Urungkan', fn: function () { D.kas.splice(idx, 0, x); simpan(); render(); } });
+    if (!x) return;
+    D.kas.splice(idx, 1);
+    var ok = await simpan();
+    if (!ok) { D.kas.splice(idx, 0, x); return; }
+    render();
+    toast('Transaksi dihapus', {
+      label: 'Urungkan',
+      fn: async function () {
+        if (!wajibAdmin()) return;
+        D.kas.splice(idx, 0, x);
+        var ok2 = await simpan();
+        if (ok2) render();
+      }
+    });
   });
-  // Mode terang/gelap
+
   $('#btnMode').onclick = function () {
     var m = document.documentElement.getAttribute('data-mode') === 'gelap' ? 'terang' : 'gelap';
     try { localStorage.setItem(KUNCI_MODE, m); } catch (e) {}
@@ -428,21 +631,76 @@ var KONFIG = {
     if (e.key === 'Escape') tutupModal();
     if (e.key === 'Tab') { var f = $$('button,a[href],input,textarea,select', m).filter(function (x) { return !x.disabled && x.offsetParent; }); if (!f.length) return; var a = f[0], z = f[f.length - 1]; if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); } }
   });
+
+  function bukaLoginAdmin() {
+    bukaModal(
+      'Login Admin Kas RT',
+      '<form id="fLoginAdmin" novalidate class="form-kas">' +
+      '<p class="sub">Masuk menggunakan akun admin Supabase untuk mengubah data warga, iuran, dan kas.</p>' +
+      '<label class="field"><span>Email admin</span><input name="email" type="email" required autocomplete="username" placeholder="bendahara@rt.local"></label>' +
+      '<label class="field"><span>Kata sandi</span><input name="password" type="password" required autocomplete="current-password" placeholder="••••••••"></label>' +
+      '<p class="galat" id="gLoginAdmin" role="alert"></p>' +
+      '<div class="baris-aksi"><button class="btn" type="submit">Masuk sebagai Admin</button><button class="btn btn-garis" type="button" data-tutup>Batal</button></div>' +
+      '</form>',
+      function (r) {
+        $('#fLoginAdmin', r).addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var f = this, email = f.email.value.trim(), pass = f.password.value, g = $('#gLoginAdmin', r);
+          f.email.removeAttribute('aria-invalid'); f.password.removeAttribute('aria-invalid');
+          if (!email || !pass) {
+            var target = !email ? f.email : f.password;
+            target.setAttribute('aria-invalid', 'true');
+            g.textContent = !email ? 'Email admin wajib diisi.' : 'Kata sandi wajib diisi.';
+            target.focus();
+            return;
+          }
+          g.textContent = '';
+          var ok = await loginAdmin(email, pass);
+          if (!ok) { g.textContent = 'Login gagal. Periksa email dan kata sandi.'; return; }
+          if (!adalahAdmin) {
+            await logoutAdmin();
+            g.textContent = 'Akun ini belum memiliki hak akses admin.';
+            return;
+          }
+          tutupModal();
+          await muat();
+          render();
+          toast('Masuk sebagai Admin');
+        });
+      }
+    );
+  }
+
+  var btnAdminEl = $('#btnAdmin');
+  if (btnAdminEl) {
+    btnAdminEl.onclick = async function () {
+      if (adalahAdmin) {
+        await logoutAdmin();
+        await muat();
+        render();
+      } else {
+        bukaLoginAdmin();
+      }
+    };
+  }
+
   function bukaPengingat(w) {
     var t = pesanPengingat(w), n = noWA(w.hp);
     bukaModal('Pengingat untuk ' + w.nama,
       '<p class="sub">Rumah ' + esc(rumah(w)) + (w.hp ? ' · ' + esc(w.hp) : ' · nomor WA belum diisi') + '</p>' +
       '<label class="field"><span>Pesan (boleh diubah)</span><textarea id="tPesan" rows="9">' + esc(t) + '</textarea></label>' +
       '<div class="baris-aksi"><a class="btn btn-wa" id="bWa" target="_blank" rel="noopener">' + IK.wa + '<span>Buka di WhatsApp</span></a><button class="btn btn-garis" type="button" id="bSalin">Salin pesan</button>' +
-      '<button class="btn btn-garis" type="button" id="bUbahW">' + IK.ubah + '<span>Ubah data</span></button></div>',
+      (adalahAdmin ? '<button class="btn btn-garis" type="button" id="bUbahW">' + IK.ubah + '<span>Ubah data</span></button>' : '') + '</div>',
       function (r) {
         function link() { $('#bWa', r).href = 'https://wa.me/' + n + '?text=' + encodeURIComponent($('#tPesan', r).value); }
         link(); $('#tPesan', r).addEventListener('input', link);
         $('#bSalin', r).onclick = function () { salin($('#tPesan', r).value, 'Pesan'); };
-        $('#bUbahW', r).onclick = function () { formWarga(w); };
+        var ub = $('#bUbahW', r);
+        if (ub) ub.onclick = function () { formWarga(w); };
       });
   }
   function formWarga(w) {
+    if (!wajibAdmin()) return;
     var baru = !w; w = w || { nama: '', blok: 'A', no: '', hp: '' };
     bukaModal(baru ? 'Tambah warga / KK' : 'Ubah data warga',
       '<form id="fW" novalidate class="form-kas">' +
@@ -452,24 +710,36 @@ var KONFIG = {
       '<p class="galat" id="gW" role="alert"></p>' +
       '<div class="baris-aksi"><button class="btn" type="submit">Simpan</button>' + (baru ? '' : '<button class="btn btn-bahaya" type="button" id="hapusW">' + IK.hapus + '<span>Hapus warga</span></button>') + '</div></form>',
       function (r) {
-        $('#fW', r).addEventListener('submit', function (e) {
-          e.preventDefault(); var f = this, nama = f.nama.value.trim(), blok = f.blok.value.trim().toUpperCase(), no = f.no.value.trim();
+        $('#fW', r).addEventListener('submit', async function (e) {
+          e.preventDefault();
+          if (!wajibAdmin()) return;
+          var f = this, nama = f.nama.value.trim(), blok = f.blok.value.trim().toUpperCase(), no = f.no.value.trim();
           [f.nama, f.blok, f.no].forEach(function (x) { x.removeAttribute('aria-invalid'); });
           var salah = !nama ? f.nama : !blok ? f.blok : !no ? f.no : null;
           if (salah) { salah.setAttribute('aria-invalid', 'true'); $('#gW', r).textContent = 'Nama, blok, dan nomor rumah wajib diisi.'; salah.focus(); return; }
-          if (baru) { w = { id: idBaru('w') }; D.warga.push(w); }
-          w.nama = nama; w.blok = blok; w.no = no; w.hp = f.hp.value.trim();
-          simpan(); tutupModal(); render(); toast(baru ? nama + ' ditambahkan' : 'Data ' + nama + ' disimpan');
+          var cadangan = JSON.parse(JSON.stringify(D.warga));
+          var target = baru ? { id: idBaru('w') } : w;
+          target.nama = nama; target.blok = blok; target.no = no; target.hp = f.hp.value.trim();
+          if (baru) D.warga.push(target);
+          var ok = await simpan();
+          if (!ok) { D.warga = cadangan; return; }
+          tutupModal(); render(); toast(baru ? nama + ' ditambahkan' : 'Data ' + nama + ' disimpan');
         });
         var h = $('#hapusW', r);
-        if (h) h.onclick = function () {
+        if (h) h.onclick = async function () {
+          if (!wajibAdmin()) return;
           if (!confirm('Hapus ' + w.nama + ' dari daftar? Riwayat iuran yang sudah masuk kas tetap tercatat.')) return;
-          D.warga = D.warga.filter(function (x) { return x.id !== w.id; }); simpan(); tutupModal(); render(); toast(w.nama + ' dihapus');
+          var cadangan = JSON.parse(JSON.stringify(D.warga));
+          D.warga = D.warga.filter(function (x) { return x.id !== w.id; });
+          var ok = await simpan();
+          if (!ok) { D.warga = cadangan; return; }
+          tutupModal(); render(); toast(w.nama + ' dihapus');
         };
       });
   }
-  $('#btnTambahWarga').onclick = function () { formWarga(); };
+  $('#btnTambahWarga').onclick = function () { if (!wajibAdmin()) return; formWarga(); };
   $('#btnAtur').onclick = function () {
+    if (!wajibAdmin()) return;
     var p = D.pengaturan;
     bukaModal('Pengaturan & data',
       '<form id="fA" novalidate class="form-kas">' +
@@ -482,16 +752,35 @@ var KONFIG = {
       function (r) {
         var f = $('#fA', r);
         f.iuran.addEventListener('input', function () { var n = angka(this.value); this.value = n ? ribu(n) : ''; });
-        f.addEventListener('submit', function (e) {
-          e.preventDefault(); var n = angka(f.iuran.value), bt = +f.batas.value;
+        f.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          if (!wajibAdmin()) return;
+          var n = angka(f.iuran.value), bt = +f.batas.value;
           if (!n || bt < 1 || bt > 31) { $('#gA', r).textContent = !n ? 'Iuran harus lebih dari 0.' : 'Tanggal batas 1–31.'; (n ? f.batas : f.iuran).setAttribute('aria-invalid', 'true'); return; }
+          var lama = Object.assign({}, D.pengaturan);
           Object.assign(D.pengaturan, { iuran: n, batas: bt, bendahara: f.bendahara.value.trim() || 'Bendahara RT', bayarKe: f.bayarKe.value.trim() });
-          simpan(); tutupModal(); render(); toast('Pengaturan disimpan');
+          var ok = await simpan();
+          if (!ok) { D.pengaturan = lama; return; }
+          tutupModal(); render(); toast('Pengaturan disimpan');
         });
-        $('#isiContoh', r).onclick = function () { if (!confirm('Ganti semua data dengan data contoh? Buat Backup JSON dulu bila perlu.')) return; D = window.DATA_CONTOH(); migrasi(D); simpan(); tutupModal(); render(); toast('Data contoh dimuat'); };
-        $('#kosongkan', r).onclick = function () {
-          if (!confirm('Hapus SEMUA warga, iuran, dan kas di perangkat ini? Tidak bisa dibatalkan kecuali kamu punya Backup JSON.')) return;
-          D = { versi: 1, pengaturan: D.pengaturan, warga: [], bayar: {}, kas: [] }; simpan(); tutupModal(); render(); toast('Semua data dikosongkan');
+        $('#isiContoh', r).onclick = async function () {
+          if (!wajibAdmin()) return;
+          if (!confirm('Ganti semua data di server dengan data contoh? Buat Backup JSON dulu bila perlu.')) return;
+          var cadangan = JSON.parse(JSON.stringify(D));
+          D = typeof window.DATA_CONTOH === 'function' ? window.DATA_CONTOH() : dataKosong();
+          migrasi(D);
+          var ok = await simpan();
+          if (!ok) { D = cadangan; return; }
+          tutupModal(); render(); toast('Data contoh dimuat');
+        };
+        $('#kosongkan', r).onclick = async function () {
+          if (!wajibAdmin()) return;
+          if (!confirm('Hapus SEMUA warga, iuran, dan kas di server? Tidak bisa dibatalkan kecuali kamu punya Backup JSON.')) return;
+          var cadangan = JSON.parse(JSON.stringify(D));
+          D = { versi: 1, pengaturan: D.pengaturan, warga: [], bayar: {}, bukti: {}, kas: [] };
+          var ok = await simpan();
+          if (!ok) { D = cadangan; return; }
+          tutupModal(); render(); toast('Semua data dikosongkan');
         };
       });
   };
@@ -512,22 +801,34 @@ var KONFIG = {
     toast('CSV diunduh: iuran ' + namaBulan(b) + ' + semua kas');
   };
   $('#eksJson').onclick = function () { unduh('backup-iuran-kas-' + hariIni() + '.json', JSON.stringify(D, null, 2), 'application/json'); toast('Backup JSON diunduh'); };
-  $('#impJson').onclick = function () { $('#berkasJson').click(); };
+  $('#impJson').onclick = function () { if (!wajibAdmin()) return; $('#berkasJson').click(); };
   $('#berkasJson').onchange = function () {
+    if (!wajibAdmin()) { this.value = ''; return; }
     var f = this.files[0]; if (!f) return; var self = this;
-    f.text().then(function (t) {
+    f.text().then(async function (t) {
       var d = JSON.parse(t);
       if (!d || !Array.isArray(d.warga) || !Array.isArray(d.kas)) throw new Error('format');
-      if (!confirm('Pulihkan dari ' + f.name + '? Data sekarang akan diganti (' + d.warga.length + ' warga, ' + d.kas.length + ' transaksi).')) return;
-      migrasi(d); D = d; simpan(); render(); toast('Data dipulihkan dari backup');
+      if (!confirm('Pulihkan data server dari ' + f.name + '? Data sekarang akan diganti (' + d.warga.length + ' warga, ' + d.kas.length + ' transaksi).')) return;
+      var cadangan = JSON.parse(JSON.stringify(D));
+      migrasi(d);
+      D = d;
+      var ok = await simpan();
+      if (!ok) { D = cadangan; return; }
+      render();
+      toast('Data dipulihkan ke server');
     }).catch(function () { toast('Berkas bukan backup Iuran & Kas RT yang valid'); }).then(function () { self.value = ''; });
   };
 
   /* Mulai */
-  muat();
-  try { if (!localStorage.getItem(KUNCI)) simpan(); } catch (e) {}
-  if (window.TEMA && TEMA.nama) $$('[data-tema-nama]').forEach(function (el) { el.textContent = TEMA.nama; });
-  hitungKontras();
-  render();
-  pilihTab('ingat');
+  (async function mulaiAplikasi() {
+    setStatusMuat('Menyiapkan aplikasi...', true);
+    D = dataKosong();
+    await cekSesiAdmin();
+    await muat();
+    if (window.TEMA && TEMA.nama) $$('[data-tema-nama]').forEach(function (el) { el.textContent = TEMA.nama; });
+    hitungKontras();
+    render();
+    pilihTab('ingat');
+    setStatusMuat('', false);
+  })();
 })();
