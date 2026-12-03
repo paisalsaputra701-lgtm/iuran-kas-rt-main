@@ -1,14 +1,14 @@
 # Iuran & Kas RT (ringkas, untuk bendahara)
 
-Satu layar untuk bendahara RT: pilih bulan, ketuk nama warga yang sudah bayar, saldo kas langsung terhitung. Pesan WhatsApp pengingat dan rekap grup tersusun sendiri, laporan bulanan tinggal salin.
+Satu layar untuk bendahara Mapala: pilih bulan, ketuk nama anggota yang sudah bayar, saldo kas langsung terhitung. Pesan WhatsApp pengingat dan rekap grup tersusun sendiri, laporan bulanan tinggal salin.
 
-Beda dengan paket **Website RT/RW** (lengkap: data jiwa, surat, pengumuman, PIN): paket ini sengaja ringkas dan cepat, khusus urusan iuran dan kas. Murni HTML, CSS, dan JavaScript, tanpa server dan tanpa login. Data tersimpan di browser perangkat yang dipakai.
+Beda dengan paket **Website Mapala unuyo ** (lengkap: data jiwa, surat, pengumuman, PIN): paket ini sengaja ringkas dan cepat, khusus urusan iuran dan kas. Murni HTML, CSS, dan JavaScript, tanpa server dan tanpa login. Data tersimpan di browser perangkat yang dipakai.
 
 ## Fitur
 - **Tab bulan** Jan–Des + pindah tahun. Titik hijau = semua lunas, jingga = masih ada yang belum.
-- **Daftar KK per blok**: ketuk nama untuk lunas (otomatis masuk kas), ketuk lagi untuk batal, tombol **Urungkan** di notifikasi. Cari nama/rumah, saring Semua/Belum/Lunas.
-- **Saldo kas besar**, perubahan bersih bulan itu, cincin progres KK lunas, total terkumpul / masih kurang / keluar.
-- **Pengingat WA per warga**: pesan sopan bisa diedit, tombol *Buka di WhatsApp* (wa.me) dan *Salin pesan*.
+- **Daftar anggota per divisi**: ketuk nama untuk lunas (otomatis masuk kas), ketuk lagi untuk batal, tombol **Urungkan** di notifikasi. Cari nama/divisi, saring Semua/Belum/Lunas.
+- **Saldo kas besar**, perubahan bersih bulan itu, cincin progres anggota lunas, total terkumpul / masih kurang / keluar.
+- **Pengingat WA per anggota**: pesan sopan bisa diedit, tombol *Buka di WhatsApp* (wa.me) dan *Salin pesan*.
 - **Rekap grup**: daftar yang belum bayar, siap salin atau kirim ke WA.
 - **Kas**: catat pemasukan & pengeluaran, hapus dengan urungkan.
 - **Laporan bulanan**: saldo awal, rincian masuk/keluar, saldo akhir. Salin, bagikan, atau cetak.
@@ -18,7 +18,7 @@ Beda dengan paket **Website RT/RW** (lengkap: data jiwa, surat, pengumuman, PIN)
 ## Cara menjalankan (pemula)
 1. Unduh folder ini, klik ganda `index.html`. Data contoh langsung tampil.
 2. Klik ikon pengaturan (kanan atas): isi besaran iuran, tanggal batas, nama bendahara, dan cara bayar.
-3. Di pengaturan klik **Kosongkan semua**, lalu tambah warga lewat tombol **+ Warga**.
+3. Di pengaturan klik **Kosongkan semua**, lalu tambah warga lewat tombol **+ anggota**.
 4. Tiap ada yang bayar, ketuk namanya. Akhir bulan buka tab **Laporan** lalu **Salin laporan** ke grup.
 5. Supaya bisa dibuka di HP kapan saja, unggah folder ke hosting statis gratis (GitHub Pages: Settings → Pages → Deploy from branch → main / root), lalu buka alamatnya di HP dan pilih **Tambahkan ke layar utama**.
 6. Rutin klik **Backup JSON**. Data hanya ada di perangkat itu.
@@ -39,12 +39,12 @@ iuran-kas-rt/
 ```
 
 ## Ubah nama, brand & warna
-- Nama RT: `tema.js` → `nama: "Kas RT 05 / RW 02"`. Mode: `"terang"`, `"gelap"`, atau `"auto"`.
+- Nama ketua: `tema.js` → `nama: "Keuangan mapala unuyo"`. Mode: `"terang"`, `"gelap"`, atau `"auto"`.
 - Warna, sudut, huruf: `tema.css`. Semua warna lain diturunkan otomatis. Teks di atas tombol & header otomatis putih/hitam sesuai terang-gelap warnanya, tapi pilih warna utama yang cukup gelap agar tetap nyaman dibaca.
 - Atau pakai customizer di malikisaputra.biz.id/kode.
 
 ## Ubah pakai Claude
-- **Claude Code / Claude Desktop**: buka folder paket ini, skill di `.claude/skills/ubah-iuran-kas-rt` terbaca otomatis. Minta saja, misalnya "tambah kolom NIK di data warga".
+- **Claude Code / Claude Desktop**: buka folder paket ini, skill di `.claude/skills/ubah-iuran-kas-rt` terbaca otomatis. Minta saja, misalnya "tambah kolom NIA di data Anggota".
 - **claude.ai**: unduh ZIP skill (tombol **Unduh Skill** di malikisaputra.biz.id/kode), lalu di claude.ai buka Customize › Skills › tombol "+" › Create skill › Upload a skill, pilih ZIP-nya (folder skill sebagai akar ZIP). Syarat: "Code execution and file creation" aktif di Settings › Capabilities (paket Free/Pro/Max); di Team/Enterprise diatur Owner. Sumber: support.claude.com/en/articles/12512180 (dicek 6 Nov 2026).
 
 ## Mau hasil lebih maksimal?
@@ -63,7 +63,7 @@ Dibuat oleh Maliki Studio — malikisaputra.biz.id, follow TikTok/IG @malikisapu
 **Kredit:** Template oleh Maliki Saputra (@malikisaputra) — https://malikisaputra.biz.id. Kredit di footer & kepala berkas wajib dipertahankan (lihat LICENSE).
 
 ## Ganti logo & foto
-- **Logo RT** tampil di header dan di laporan cetak. Cukup timpa `img/logo-rt.svg` (persegi 1:1, mis. 200x200), atau ubah path di objek `KONFIG` paling atas `app.js` (boleh `.png`/`.jpg`). Bila gagal dimuat, otomatis diganti inisial nama RT.
+- **Logo mapala unuyo ** tampil di header dan di laporan cetak. Cukup timpa `img/logo-rt.svg` (persegi 1:1, mis. 200x200), atau ubah path di objek `KONFIG` paling atas `app.js` (boleh `.png`/`.jpg`). Bila gagal dimuat, otomatis diganti inisial nama mapala.
 - **Foto bukti bayar (opsional):** setelah warga ditandai lunas, ketuk ikon kamera di barisnya untuk mengunggah foto struk/transfer. Foto diperkecil ke maks. 400 px (`KONFIG.maksFoto`) dan disimpan di browser (ikut Backup JSON). Ketuk lagi untuk lihat, ganti, atau hapus. `img/contoh-bukti.svg` hanya contoh rasio 3:4.
 
 <!-- panduan-ai-maliki -->
