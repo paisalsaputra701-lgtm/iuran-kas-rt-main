@@ -73,14 +73,14 @@ var ID_DOKUMEN = 'utama';
   }
 
   function dataKosong() {
-    return { versi: 1, pengaturan: { iuran: 50000, batas: 10, bendahara: 'Bendahara RT', bayarKe: '' }, warga: [], bayar: {}, bukti: {}, kas: [] };
+    return { versi: 1, pengaturan: { iuran: 50000, batas: 10, bendahara: 'Bendahara Mapala', bayarKe: '' }, warga: [], bayar: {}, bukti: {}, kas: [] };
   }
 
   function migrasi(d) {
     d.versi = d.versi || 1;
-    d.pengaturan = Object.assign({ iuran: 50000, batas: 10, bendahara: 'Bendahara RT', bayarKe: '' }, d.pengaturan || {});
+    d.pengaturan = Object.assign({ iuran: 50000, batas: 10, bendahara: 'Bendahara Mapala', bayarKe: '' }, d.pengaturan || {});
     d.bayar = d.bayar || {}; d.bukti = d.bukti || {}; d.kas = d.kas || [];
-    d.warga.forEach(function (w) { w.blok = w.blok || 'A'; w.no = w.no || ''; w.hp = w.hp || ''; });
+    d.Anggota.forEach(function (w) { w.Divisi = w.Divisi || 'A'; w.no = w.no || ''; w.hp = w.hp || ''; });
   }
 
   async function cekSesiAdmin() {
