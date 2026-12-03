@@ -6,16 +6,8 @@ window.DATA_CONTOH = function () {
   function bln(geser) { var d = new Date(kini.getFullYear(), kini.getMonth() + geser, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
   function tgl(b, h) { return b + '-' + String(h).padStart(2, '0'); }
   var nama = [
-    ['Aditya Firdaus', 'A', '01', '081234567801'], ['Siti Rahmawati', 'A', '02', '081234567802'],
-    ['Agus Wibowo', 'A', '03', '081234567803'], ['Dewi Lestari', 'A', '04', '081234567804'],
-    ['Hendra Gunawan', 'A', '05', '081234567805'], ['Rina Marlina', 'A', '06', '081234567806'],
-    ['Yusuf Hidayat', 'A', '07', '081234567807'], ['Fitri Handayani', 'A', '08', '081234567808'],
-    ['Joko Prasetyo', 'A', '09', ''], ['Nur Aisyah', 'B', '01', '081234567810'],
-    ['Teguh Saputra', 'B', '02', '081234567811'], ['Wulan Sari', 'B', '03', '081234567812'],
-    ['Bambang Irawan', 'B', '04', '081234567813'], ['Maya Puspita', 'B', '05', '081234567814'],
-    ['Dodi Kurniawan', 'B', '06', '081234567815'], ['Lilis Suryani', 'B', '07', '081234567816'],
-    ['Rudi Hartono', 'B', '08', '081234567817'], ['Ani Wijayanti', 'B', '09', '081234567818']
-  ];
+    ['Aditya Firdaus', 'A', '01', '081234567801']
+
   var warga = nama.map(function (n, i) { return { id: 'w' + (i + 1), nama: n[0], blok: n[1], no: n[2], hp: n[3] }; });
   var iuran = 50000;
   var b2 = bln(-2), b1 = bln(-1), b0 = bln(0);
