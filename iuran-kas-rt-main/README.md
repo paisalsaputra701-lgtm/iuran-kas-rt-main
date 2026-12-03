@@ -1,4 +1,4 @@
-# Iuran & Kas RT (ringkas, untuk bendahara)
+# Iuran & Keuangan mapala unuyo (ringkas, untuk bendahara)
 
 Satu layar untuk bendahara Mapala: pilih bulan, ketuk nama anggota yang sudah bayar, saldo kas langsung terhitung. Pesan WhatsApp pengingat dan rekap grup tersusun sendiri, laporan bulanan tinggal salin.
 
