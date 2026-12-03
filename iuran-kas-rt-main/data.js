@@ -6,7 +6,7 @@ window.DATA_CONTOH = function () {
   function bln(geser) { var d = new Date(kini.getFullYear(), kini.getMonth() + geser, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
   function tgl(b, h) { return b + '-' + String(h).padStart(2, '0'); }
   var nama = [
-    ['Budi Santoso', 'A', '01', '081234567801'], ['Siti Rahmawati', 'A', '02', '081234567802'],
+    ['Aditya Firdaus', 'A', '01', '081234567801'], ['Siti Rahmawati', 'A', '02', '081234567802'],
     ['Agus Wibowo', 'A', '03', '081234567803'], ['Dewi Lestari', 'A', '04', '081234567804'],
     ['Hendra Gunawan', 'A', '05', '081234567805'], ['Rina Marlina', 'A', '06', '081234567806'],
     ['Yusuf Hidayat', 'A', '07', '081234567807'], ['Fitri Handayani', 'A', '08', '081234567808'],
@@ -39,7 +39,7 @@ window.DATA_CONTOH = function () {
   );
   return {
     versi: 1,
-    pengaturan: { iuran: iuran, batas: 10, bendahara: 'Bu Wulan (Bendahara)', bayarKe: 'tunai ke Bu Wulan (B-03) atau transfer, lalu kirim bukti ke WA ini' },
+    pengaturan: { iuran: iuran, batas: 10, bendahara: 'Reva Tetti (Bakil) Bendahara', bayarKe: 'tunai Reva Tetti (Bakil) (B-03) atau transfer, lalu kirim bukti ke WA ini' },
     warga: warga, bayar: bayar, kas: kas
   };
 };
