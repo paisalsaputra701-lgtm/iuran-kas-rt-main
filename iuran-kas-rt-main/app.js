@@ -2,9 +2,9 @@
 /* Iuran & Kas RT — logika aplikasi dengan penyimpanan server Supabase + akses Admin vs Anggota. */
 /* KONFIG gambar: ganti logo cukup timpa img/logo-rt.svg (atau ubah path ke .png/.jpg). */
 var KONFIG = {
-  logo: 'img/LOGO-MAPALA',
-  contohBukti: 'img/contoh-bukti.svg',
-  maksFoto: 400
+  logo: 'img/logo-rt.svg',             // logo RT: header + laporan cetak
+  contohBukti: 'img/contoh-bukti.svg', // contoh rasio foto bukti bayar (3:4)
+  maksFoto: 400                        // sisi terpanjang foto bukti (px) sebelum disimpan
 };
 
 var SUPABASE_URL = 'https://sbksaiftwnbgssdgirmk.supabase.co';
@@ -30,7 +30,7 @@ var ID_DOKUMEN = 'utama';
   function tglPendek(t) { var p = t.split('-'); return +p[2] + ' ' + BULAN[+p[1] - 1].slice(0, 3); }
   function idBaru(a) { return a + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
   function inisial(n) { return n.split(/\s+/).filter(Boolean).slice(0, 2).map(function (x) { return x[0]; }).join('').toUpperCase(); }
-  function rumah(w) { return w.blok + '-' + w.no; }
+  function kodeAnggota(w) { return w.blok + '-' + w.no; }
   function noWA(hp) { var d = String(hp || '').replace(/\D/g, ''); if (!d) return ''; if (d[0] === '0') d = '62' + d.slice(1); else if (d.slice(0, 2) !== '62') d = '62' + d; return d; }
   var IK = {
     cek: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
@@ -73,14 +73,14 @@ var ID_DOKUMEN = 'utama';
   }
 
   function dataKosong() {
-    return { versi: 1, pengaturan: { iuran: 50000, batas: 10, bendahara: 'Bendahara Mapala', bayarKe: '' }, warga: [], bayar: {}, bukti: {}, kas: [] };
+    return { versi: 1, pengaturan: { iuran: 50000, batas: 10, bendahara: 'Reva Tetti ( Bakil )', bayarKe: '' }, warga: [], bayar: {}, bukti: {}, kas: [] };
   }
 
   function migrasi(d) {
     d.versi = d.versi || 1;
-    d.pengaturan = Object.assign({ iuran: 50000, batas: 10, bendahara: 'Bendahara Mapala', bayarKe: '' }, d.pengaturan || {});
+    d.pengaturan = Object.assign({ iuran: 50000, batas: 10, bendahara: 'Reva Tetti ( Bakil )', bayarKe: '' }, d.pengaturan || {});
     d.bayar = d.bayar || {}; d.bukti = d.bukti || {}; d.kas = d.kas || [];
-    d.Anggota.forEach(function (w) { w.Divisi = w.Divisi || 'A'; w.no = w.no || ''; w.hp = w.hp || ''; });
+    d.warga.forEach(function (w) { w.blok = w.blok || 'Umum'; w.no = w.no || ''; w.hp = w.hp || ''; });
   }
 
   async function cekSesiAdmin() {
@@ -140,7 +140,7 @@ var ID_DOKUMEN = 'utama';
 
   async function muat() {
     if (!sb) {
-      D = typeof window.DATA_CONTOH === 'function' ? window.DATA_CONTOH() : dataKosong();
+      D = dataKosong();
       migrasi(D);
       return;
     }
@@ -154,11 +154,11 @@ var ID_DOKUMEN = 'utama';
         migrasi(D);
         return;
       }
-      if (res.data && res.data.data && Array.isArray(res.data.data.warga)) {
+      if (res.data && res.data.data && typeof res.data.data === 'object') {
         D = res.data.data;
         migrasi(D);
       } else {
-        D = typeof window.DATA_CONTOH === 'function' ? window.DATA_CONTOH() : dataKosong();
+        D = dataKosong();
         migrasi(D);
         if (adalahAdmin) await simpan();
       }
@@ -216,7 +216,7 @@ var ID_DOKUMEN = 'utama';
     if (lunas) {
       var t = tgl || (b === hariIni().slice(0, 7) ? hariIni() : b + '-01');
       D.bayar[b][w.id] = t;
-      D.kas.push({ id: idBaru('k'), tgl: t, jenis: 'masuk', ket: 'Iuran ' + w.nama, jumlah: Number(D.pengaturan.iuran) || 0, ref: ref });
+      D.kas.push({ id: idBaru('k'), tgl: t, jenis: 'masuk', ket: 'Pembayaran ' + w.nama, jumlah: Number(D.pengaturan.iuran) || 0, ref: ref });
     } else delete D.bayar[b][w.id];
     var ok = await simpan();
     if (!ok) { D.bayar = cadanganBayar; D.kas = cadanganKas; return false; }
@@ -331,7 +331,7 @@ var ID_DOKUMEN = 'utama';
     $('#angkaLunas').textContent = r.lunas.length + '/' + r.total;
     var p = r.total ? r.lunas.length / r.total : 0;
     $('#cincinIsi').style.strokeDashoffset = String(314.16 * (1 - p));
-    $('.cincin-wadah').setAttribute('aria-label', r.lunas.length + ' dari ' + r.total + ' KK lunas');
+    $('.cincin-wadah').setAttribute('aria-label', r.lunas.length + ' dari ' + r.total + ' Anggota lunas');
     $('#stTerkumpul').textContent = rp(r.terkumpul);
     $('#stKurang').textContent = rp(r.kurang);
     $('#stKeluar').textContent = rp(kb.keluar);
@@ -354,15 +354,15 @@ var ID_DOKUMEN = 'utama';
       var l = lunasDi(b, w.id);
       if (S.saring === 'lunas' && !l) return false;
       if (S.saring === 'belum' && l) return false;
-      return !q || (w.nama + ' ' + rumah(w)).toLowerCase().indexOf(q) >= 0;
-    }).sort(function (x, y) { return rumah(x).localeCompare(rumah(y), 'id', { numeric: true }); });
+      return !q || (w.nama + ' ' + kodeAnggota(w)).toLowerCase().indexOf(q) >= 0;
+    }).sort(function (x, y) { return kodeAnggota(x).localeCompare(kodeAnggota(y), 'id', { numeric: true }); });
   }
   function barisHTML(w, i) {
     var b = bk(), l = lunasDi(b, w.id), t = l ? D.bayar[b][w.id] : '';
     return '<li class="baris muncul' + (l ? ' lunas' : '') + '" style="--i:' + Math.min(i, 14) + '" data-id="' + w.id + '">' +
-      '<button class="ketuk" type="button" aria-pressed="' + l + '" aria-label="' + esc(w.nama) + ', rumah ' + rumah(w) + ', ' + (l ? 'lunas. Ketuk untuk batalkan' : 'belum bayar. Ketuk untuk tandai lunas') + '">' +
+      '<button class="ketuk" type="button" aria-pressed="' + l + '" aria-label="' + esc(w.nama) + ', Anggota ' + esc(kodeAnggota(w)) + ', ' + (l ? 'lunas. Ketuk untuk batalkan' : 'belum bayar. Ketuk untuk tandai lunas') + '">' +
       '<span class="avatar" aria-hidden="true">' + esc(inisial(w.nama)) + IK.cek + '</span>' +
-      '<span class="info"><span class="nama">' + esc(w.nama) + '</span><span class="ket">Rumah ' + esc(rumah(w)) + (l ? ' · bayar ' + tglPendek(t) : ' · ' + rp(D.pengaturan.iuran)) + '</span></span>' +
+      '<span class="info"><span class="nama">' + esc(w.nama) + '</span><span class="ket">Anggota ' + esc(kodeAnggota(w)) + (l ? ' · bayar ' + tglPendek(t) : ' · ' + rp(D.pengaturan.iuran)) + '</span></span>' +
       '<span class="status">' + (l ? 'Lunas' : 'Belum') + '</span></button>' +
       (l ? buktiBtn(b, w) : '<button class="wa-btn" type="button" data-wa="' + w.id + '" aria-label="Pesan pengingat untuk ' + esc(w.nama) + '">' + IK.wa + '</button>') + '</li>';
   }
@@ -373,52 +373,53 @@ var ID_DOKUMEN = 'utama';
   function renderDaftar() {
     var b = bk(), r = rekap(b), list = wargaTersaring();
     $('#nSemua').textContent = r.total; $('#nBelum').textContent = r.belum.length; $('#nLunas').textContent = r.lunas.length;
-    $('#judulDaftar').textContent = 'Iuran ' + namaBulan(b);
-    $('#subDaftar').textContent = rp(D.pengaturan.iuran) + '/KK · batas tgl ' + D.pengaturan.batas + (adalahAdmin ? ' · ketuk nama untuk lunas' : ' · mode baca anggota');
+    $('#judulDaftar').textContent = 'Pembayaran ' + namaBulan(b);
+    $('#subDaftar').textContent = rp(D.pengaturan.iuran) + '/Anggota · batas tgl ' + D.pengaturan.batas + (adalahAdmin ? ' · ketuk nama untuk lunas' : ' · mode baca anggota');
     var ul = $('#listWarga');
-    if (!D.warga.length) { ul.innerHTML = '<li class="kosong">' + IK.kosong + '<b>Belum ada warga</b>' + (adalahAdmin ? 'Klik tombol "+ Warga" untuk menambah KK pertama.' : 'Belum ada data warga di server.') + '</li>'; return; }
+    if (!D.warga.length) { ul.innerHTML = '<li class="kosong">' + IK.kosong + '<b>Belum ada anggota</b>' + (adalahAdmin ? 'Klik tombol "+ Warga" untuk menambah anggota pertama.' : 'Belum ada data anggota di server.') + '</li>'; return; }
     if (!list.length) {
       var semua = S.saring === 'belum' && !S.cari;
-      ul.innerHTML = '<li class="kosong">' + IK.kosong + '<b>' + (semua ? 'Semua warga sudah lunas' : 'Tidak ada yang cocok') + '</b>' + (semua ? 'Terima kasih, bulan ' + BULAN[S.bulan] + ' beres.' : 'Coba kata kunci atau saringan lain.') + '</li>';
+      ul.innerHTML = '<li class="kosong">' + IK.kosong + '<b>' + (semua ? 'Semua anggota sudah lunas' : 'Tidak ada yang cocok') + '</b>' + (semua ? 'Terima kasih, bulan ' + BULAN[S.bulan] + ' beres.' : 'Coba kata kunci atau saringan lain.') + '</li>';
       return;
     }
     var html = '', blok = '', i = 0;
     list.forEach(function (w) {
-      if (w.blok !== blok) { blok = w.blok; html += '<li class="blok-judul" aria-hidden="true">Blok ' + esc(blok) + '</li>'; }
+      if (w.blok !== blok) { blok = w.blok; html += '<li class="blok-judul" aria-hidden="true">Divisi ' + esc(blok) + '</li>'; }
       html += barisHTML(w, i++);
     });
     ul.innerHTML = html;
     renderHakAkses();
   }
   function pesanPengingat(w) {
-    var p = D.pengaturan, b = bk(), namaRT = (window.TEMA && TEMA.nama) || '';
-    return 'Assalamualaikum / Salam sejahtera, Bapak/Ibu ' + w.nama + ' (rumah ' + rumah(w) + ').\n\n' +
-      'Mohon maaf mengganggu. Sekadar mengingatkan iuran warga ' + namaRT + ' bulan ' + namaBulan(b) + ' sebesar ' + rp(p.iuran) + ', batas tanggal ' + p.batas + '.' +
-      (p.bayarKe ? '\nPembayaran: ' + p.bayarKe + '.' : '') + '\n\nKalau sudah bayar, abaikan pesan ini ya. Terima kasih banyak.\n— ' + p.bendahara;
+    var p = D.pengaturan, b = bk(), namaOrg = (window.TEMA && TEMA.nama) || 'MAPALA UNUYO';
+    return 'Assalamualaikum / Salam sejahtera, ' + w.nama + ' (Anggota ' + kodeAnggota(w) + ').\n\n' +
+      'Sekadar mengingatkan pembayaran dikjut GH ' + namaOrg + ' bulan ' + namaBulan(b) + ' sebesar ' + rp(p.iuran) + ', batas tanggal ' + p.batas + '.' +
+      (p.bayarKe ? '\nPembayaran: ' + p.bayarKe + '.' : '') + '\n\nKalau sudah bayar, abaikan pesan ini ya. Terima kasih.\n\nBendahara\n\n' + p.bendahara;
   }
   function pesanGrup() {
-    var b = bk(), r = rekap(b), p = D.pengaturan, namaRT = (window.TEMA && TEMA.nama) || '';
-    var t = '*Rekap Iuran ' + namaBulan(b) + '*\n' + namaRT + '\n\n' +
-      'Sudah lunas: ' + r.lunas.length + ' dari ' + r.total + ' KK\nTerkumpul: ' + rp(r.terkumpul) + '\n';
+    var b = bk(), r = rekap(b), p = D.pengaturan, namaOrg = (window.TEMA && TEMA.nama) || 'MAPALA UNUYO';
+    var t = '*Rekap pembayaran dikjut GH ' + namaBulan(b) + '*\n' + namaOrg + '\n\n' +
+      'Sudah lunas: ' + r.lunas.length + ' dari ' + r.total + ' Anggota\nTerkumpul: ' + rp(r.terkumpul) + '\n\n';
     if (r.belum.length) {
-      t += '\nBelum bayar (' + r.belum.length + ' KK):\n' + r.belum.map(function (w, i) { return (i + 1) + '. ' + rumah(w) + ' — ' + w.nama; }).join('\n') +
-        '\n\nIuran ' + rp(p.iuran) + '/KK, batas tanggal ' + p.batas + '.' + (p.bayarKe ? '\nBayar: ' + p.bayarKe + '.' : '');
-    } else t += '\nAlhamdulillah, semua warga sudah lunas. Terima kasih!';
-    return t + '\n\nTerima kasih,\n' + p.bendahara;
+      t += 'Belum bayar (' + r.belum.length + ' Anggota):\n' + r.belum.map(function (w, i) { return (i + 1) + '. ' + w.nama + ' (' + kodeAnggota(w) + ')'; }).join('\n') + '\n\n';
+    } else {
+      t += 'Alhamdulillah, sudah melakukan pembayaran. Terima kasih!\n\n';
+    }
+    return t + 'Bendahara\n\n' + p.bendahara;
   }
   function pesanLaporan() {
-    var b = bk(), r = rekap(b), kb = kasBulan(b), namaRT = (window.TEMA && TEMA.nama) || '';
+    var b = bk(), r = rekap(b), kb = kasBulan(b), namaOrg = (window.TEMA && TEMA.nama) || 'MAPALA UNUYO';
     var awal = saldo(b + '-00'), akhir = awal + kb.masuk - kb.keluar;
     var tr = D.kas.filter(function (x) { return x.tgl.slice(0, 7) === b; }).sort(function (x, y) { return x.tgl < y.tgl ? -1 : 1; });
     var lain = tr.filter(function (x) { return x.jenis === 'masuk' && !x.ref; }), kel = tr.filter(function (x) { return x.jenis === 'keluar'; });
-    var t = '*LAPORAN KAS ' + namaBulan(b).toUpperCase() + '*\n' + namaRT + '\n\n' +
-      'Saldo awal: ' + rp(awal) + '\n\n*Pemasukan*\n• Iuran warga (' + r.lunas.length + '/' + r.total + ' KK): ' + rp(kb.iuran) + '\n' +
+    var t = '*LAPORAN KAS ' + namaBulan(b).toUpperCase() + '*\n' + namaOrg + '\n\n' +
+      'Saldo awal: ' + rp(awal) + '\n\n*Pemasukan*\n• Pembayaran anggota (' + r.lunas.length + '/' + r.total + ' Anggota): ' + rp(kb.iuran) + '\n' +
       lain.map(function (x) { return '• ' + x.ket + ': ' + rp(x.jumlah); }).join('\n') + (lain.length ? '\n' : '') +
       'Total masuk: ' + rp(kb.masuk) + '\n\n*Pengeluaran*\n' +
       (kel.length ? kel.map(function (x) { return '• ' + tglPendek(x.tgl) + ' ' + x.ket + ': ' + rp(x.jumlah); }).join('\n') : '• (tidak ada)') +
       '\nTotal keluar: ' + rp(kb.keluar) + '\n\n*Saldo akhir: ' + rp(akhir) + '*';
-    if (r.belum.length) t += '\n\nBelum bayar: ' + r.belum.map(rumah).join(', ');
-    return { teks: t + '\n\n' + D.pengaturan.bendahara, awal: awal, akhir: akhir, kb: kb };
+    if (r.belum.length) t += '\n\nBelum bayar: ' + r.belum.map(kodeAnggota).join(', ');
+    return { teks: t + '\n\nBendahara\n\n' + D.pengaturan.bendahara, awal: awal, akhir: akhir, kb: kb };
   }
   function renderSisi() {
     var g = pesanGrup();
@@ -427,7 +428,7 @@ var ID_DOKUMEN = 'utama';
     var b = bk();
     var tr = D.kas.filter(function (x) { return x.tgl.slice(0, 7) === b; }).sort(function (x, y) { return x.tgl < y.tgl ? 1 : -1; });
     $('#listKas').innerHTML = tr.length ? tr.map(function (x, i) {
-      return '<li class="' + x.jenis + ' muncul" style="--i:' + Math.min(i, 12) + '"><span class="t-ikon">' + (x.jenis === 'masuk' ? IK.naik : IK.turun) + '</span><span class="t-isi"><b>' + esc(x.ket) + '</b><small>' + tglPendek(x.tgl) + (x.ref ? ' · otomatis dari iuran' : '') + '</small></span><span class="jml">' + (x.jenis === 'masuk' ? '+' : '−') + rp(x.jumlah) + '</span>' +
+      return '<li class="' + x.jenis + ' muncul" style="--i:' + Math.min(i, 12) + '"><span class="t-ikon">' + (x.jenis === 'masuk' ? IK.naik : IK.turun) + '</span><span class="t-isi"><b>' + esc(x.ket) + '</b><small>' + tglPendek(x.tgl) + (x.ref ? ' · otomatis dari pembayaran' : '') + '</small></span><span class="jml">' + (x.jenis === 'masuk' ? '+' : '−') + rp(x.jumlah) + '</span>' +
         (x.ref ? '' : '<button class="hapus-t" type="button" data-hapus-kas="' + x.id + '" aria-label="Hapus transaksi ' + esc(x.ket) + '">' + IK.hapus + '</button>') + '</li>';
     }).join('') : '<li class="kosong">' + IK.kosong + '<b>Belum ada transaksi</b>Catat pemasukan atau pengeluaran di atas.</li>';
     var L = pesanLaporan();
@@ -458,7 +459,7 @@ var ID_DOKUMEN = 'utama';
   }
   function pasangLogo() {
     $$('[data-logo]').forEach(function (im) {
-      im.onerror = function () { var s = document.createElement('span'); s.className = 'logo-inisial'; s.textContent = inisial(($('[data-tema-nama]') || {}).textContent || 'RT') || 'RT'; im.replaceWith(s); };
+      im.onerror = function () { var s = document.createElement('span'); s.className = 'logo-inisial'; s.textContent = inisial(($('[data-tema-nama]') || {}).textContent || 'MP') || 'MP'; im.replaceWith(s); };
       im.src = KONFIG.logo;
     });
   }
@@ -636,8 +637,8 @@ var ID_DOKUMEN = 'utama';
     bukaModal(
       'Login Admin Kas RT',
       '<form id="fLoginAdmin" novalidate class="form-kas">' +
-      '<p class="sub">Masuk menggunakan akun admin Supabase untuk mengubah data warga, iuran, dan kas.</p>' +
-      '<label class="field"><span>Email admin</span><input name="email" type="email" required autocomplete="username" placeholder="bendahara@rt.local"></label>' +
+      '<p class="sub">Masuk menggunakan akun admin Supabase untuk mengubah data anggota, pembayaran, dan kas.</p>' +
+      '<label class="field"><span>Email admin</span><input name="email" type="email" required autocomplete="username" placeholder="bendahara@mapala.local"></label>' +
       '<label class="field"><span>Kata sandi</span><input name="password" type="password" required autocomplete="current-password" placeholder="••••••••"></label>' +
       '<p class="galat" id="gLoginAdmin" role="alert"></p>' +
       '<div class="baris-aksi"><button class="btn" type="submit">Masuk sebagai Admin</button><button class="btn btn-garis" type="button" data-tutup>Batal</button></div>' +
@@ -687,7 +688,7 @@ var ID_DOKUMEN = 'utama';
   function bukaPengingat(w) {
     var t = pesanPengingat(w), n = noWA(w.hp);
     bukaModal('Pengingat untuk ' + w.nama,
-      '<p class="sub">Rumah ' + esc(rumah(w)) + (w.hp ? ' · ' + esc(w.hp) : ' · nomor WA belum diisi') + '</p>' +
+      '<p class="sub">Anggota ' + esc(kodeAnggota(w)) + (w.hp ? ' · ' + esc(w.hp) : ' · nomor WA belum diisi') + '</p>' +
       '<label class="field"><span>Pesan (boleh diubah)</span><textarea id="tPesan" rows="9">' + esc(t) + '</textarea></label>' +
       '<div class="baris-aksi"><a class="btn btn-wa" id="bWa" target="_blank" rel="noopener">' + IK.wa + '<span>Buka di WhatsApp</span></a><button class="btn btn-garis" type="button" id="bSalin">Salin pesan</button>' +
       (adalahAdmin ? '<button class="btn btn-garis" type="button" id="bUbahW">' + IK.ubah + '<span>Ubah data</span></button>' : '') + '</div>',
@@ -701,22 +702,44 @@ var ID_DOKUMEN = 'utama';
   }
   function formWarga(w) {
     if (!wajibAdmin()) return;
-    var baru = !w; w = w || { nama: '', blok: 'A', no: '', hp: '' };
-    bukaModal(baru ? 'Tambah warga / KK' : 'Ubah data warga',
+    var baru = !w; w = w || { nama: '', blok: '', no: '', hp: '' };
+    bukaModal(baru ? 'Tambah anggota' : 'Ubah data anggota',
       '<form id="fW" novalidate class="form-kas">' +
-      '<label class="field"><span>Nama kepala keluarga</span><input name="nama" required maxlength="60" value="' + esc(w.nama) + '" autocomplete="off"></label>' +
-      '<div class="dua"><label class="field"><span>Blok</span><input name="blok" required maxlength="6" value="' + esc(w.blok) + '"></label><label class="field"><span>No. rumah</span><input name="no" required maxlength="6" value="' + esc(w.no) + '"></label></div>' +
+      '<label class="field"><span>Nama anggota</span><input name="nama" required maxlength="60" value="' + esc(w.nama) + '" autocomplete="off"></label>' +
+      '<div class="dua"><label class="field"><span>Divisi</span><input name="blok" required maxlength="40" placeholder="mis. Konservasi" value="' + esc(w.blok) + '"></label><label class="field"><span>NIA (15 angka)</span><input name="no" required inputmode="numeric" maxlength="15" placeholder="15 digit angka" value="' + esc(w.no) + '"></label></div>' +
       '<label class="field"><span>No. WhatsApp (opsional)</span><input name="hp" type="tel" inputmode="tel" maxlength="16" placeholder="08xxxxxxxxxx" value="' + esc(w.hp) + '"></label>' +
       '<p class="galat" id="gW" role="alert"></p>' +
-      '<div class="baris-aksi"><button class="btn" type="submit">Simpan</button>' + (baru ? '' : '<button class="btn btn-bahaya" type="button" id="hapusW">' + IK.hapus + '<span>Hapus warga</span></button>') + '</div></form>',
+      '<div class="baris-aksi"><button class="btn" type="submit">Simpan</button>' + (baru ? '' : '<button class="btn btn-bahaya" type="button" id="hapusW">' + IK.hapus + '<span>Hapus anggota</span></button>') + '</div></form>',
       function (r) {
-        $('#fW', r).addEventListener('submit', async function (e) {
+        var f = $('#fW', r);
+        f.no.addEventListener('input', function () {
+          this.value = this.value.replace(/\D/g, '').slice(0, 15);
+        });
+        f.addEventListener('submit', async function (e) {
           e.preventDefault();
           if (!wajibAdmin()) return;
-          var f = this, nama = f.nama.value.trim(), blok = f.blok.value.trim().toUpperCase(), no = f.no.value.trim();
+          var nama = f.nama.value.trim();
+          var blok = f.blok.value.trim();
+          var no = f.no.value.replace(/\D/g, '');
           [f.nama, f.blok, f.no].forEach(function (x) { x.removeAttribute('aria-invalid'); });
-          var salah = !nama ? f.nama : !blok ? f.blok : !no ? f.no : null;
-          if (salah) { salah.setAttribute('aria-invalid', 'true'); $('#gW', r).textContent = 'Nama, blok, dan nomor rumah wajib diisi.'; salah.focus(); return; }
+          if (!nama) {
+            f.nama.setAttribute('aria-invalid', 'true');
+            $('#gW', r).textContent = 'Nama anggota wajib diisi.';
+            f.nama.focus();
+            return;
+          }
+          if (!blok) {
+            f.blok.setAttribute('aria-invalid', 'true');
+            $('#gW', r).textContent = 'Divisi wajib diisi.';
+            f.blok.focus();
+            return;
+          }
+          if (no.length !== 15) {
+            f.no.setAttribute('aria-invalid', 'true');
+            $('#gW', r).textContent = 'NIA harus terdiri dari tepat 15 angka.';
+            f.no.focus();
+            return;
+          }
           var cadangan = JSON.parse(JSON.stringify(D.warga));
           var target = baru ? { id: idBaru('w') } : w;
           target.nama = nama; target.blok = blok; target.no = no; target.hp = f.hp.value.trim();
@@ -728,7 +751,7 @@ var ID_DOKUMEN = 'utama';
         var h = $('#hapusW', r);
         if (h) h.onclick = async function () {
           if (!wajibAdmin()) return;
-          if (!confirm('Hapus ' + w.nama + ' dari daftar? Riwayat iuran yang sudah masuk kas tetap tercatat.')) return;
+          if (!confirm('Hapus ' + w.nama + ' dari daftar? Riwayat pembayaran yang sudah masuk kas tetap tercatat.')) return;
           var cadangan = JSON.parse(JSON.stringify(D.warga));
           D.warga = D.warga.filter(function (x) { return x.id !== w.id; });
           var ok = await simpan();
@@ -743,11 +766,11 @@ var ID_DOKUMEN = 'utama';
     var p = D.pengaturan;
     bukaModal('Pengaturan & data',
       '<form id="fA" novalidate class="form-kas">' +
-      '<div class="dua"><label class="field"><span>Iuran per KK (Rp)</span><input name="iuran" inputmode="numeric" value="' + ribu(p.iuran) + '"></label><label class="field"><span>Batas bayar (tanggal)</span><input name="batas" type="number" min="1" max="31" value="' + p.batas + '"></label></div>' +
+      '<div class="dua"><label class="field"><span>Nominal per Anggota (Rp)</span><input name="iuran" inputmode="numeric" value="' + ribu(p.iuran) + '"></label><label class="field"><span>Batas bayar (tanggal)</span><input name="batas" type="number" min="1" max="31" value="' + p.batas + '"></label></div>' +
       '<label class="field"><span>Nama bendahara (penutup pesan)</span><input name="bendahara" maxlength="60" value="' + esc(p.bendahara) + '"></label>' +
       '<label class="field"><span>Cara bayar (muncul di pesan)</span><textarea name="bayarKe" rows="2" maxlength="160">' + esc(p.bayarKe) + '</textarea></label>' +
       '<p class="galat" id="gA" role="alert"></p><button class="btn lebar" type="submit">Simpan pengaturan</button></form>' +
-      '<p class="sub">Nama RT & warna diatur di <b>tema.js</b> / <b>tema.css</b>. Ubah nominal iuran tidak mengubah pembayaran yang sudah tercatat.</p>' +
+      '<p class="sub">Nama organisasi & warna diatur di <b>tema.js</b> / <b>tema.css</b>. Ubah nominal tidak mengubah pembayaran yang sudah tercatat.</p>' +
       '<div class="baris-aksi"><button class="btn btn-garis" type="button" id="isiContoh">Isi data contoh</button><button class="btn btn-bahaya" type="button" id="kosongkan">' + IK.hapus + '<span>Kosongkan semua</span></button></div>',
       function (r) {
         var f = $('#fA', r);
@@ -756,9 +779,9 @@ var ID_DOKUMEN = 'utama';
           e.preventDefault();
           if (!wajibAdmin()) return;
           var n = angka(f.iuran.value), bt = +f.batas.value;
-          if (!n || bt < 1 || bt > 31) { $('#gA', r).textContent = !n ? 'Iuran harus lebih dari 0.' : 'Tanggal batas 1–31.'; (n ? f.batas : f.iuran).setAttribute('aria-invalid', 'true'); return; }
+          if (!n || bt < 1 || bt > 31) { $('#gA', r).textContent = !n ? 'Nominal harus lebih dari 0.' : 'Tanggal batas 1–31.'; (n ? f.batas : f.iuran).setAttribute('aria-invalid', 'true'); return; }
           var lama = Object.assign({}, D.pengaturan);
-          Object.assign(D.pengaturan, { iuran: n, batas: bt, bendahara: f.bendahara.value.trim() || 'Bendahara RT', bayarKe: f.bayarKe.value.trim() });
+          Object.assign(D.pengaturan, { iuran: n, batas: bt, bendahara: f.bendahara.value.trim() || 'Reva Tetti ( Bakil )', bayarKe: f.bayarKe.value.trim() });
           var ok = await simpan();
           if (!ok) { D.pengaturan = lama; return; }
           tutupModal(); render(); toast('Pengaturan disimpan');
@@ -775,7 +798,7 @@ var ID_DOKUMEN = 'utama';
         };
         $('#kosongkan', r).onclick = async function () {
           if (!wajibAdmin()) return;
-          if (!confirm('Hapus SEMUA warga, iuran, dan kas di server? Tidak bisa dibatalkan kecuali kamu punya Backup JSON.')) return;
+          if (!confirm('Hapus SEMUA anggota, pembayaran, dan kas di server? Tidak bisa dibatalkan kecuali kamu punya Backup JSON.')) return;
           var cadangan = JSON.parse(JSON.stringify(D));
           D = { versi: 1, pengaturan: D.pengaturan, warga: [], bayar: {}, bukti: {}, kas: [] };
           var ok = await simpan();
@@ -792,15 +815,15 @@ var ID_DOKUMEN = 'utama';
   }
   function sel(v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",;\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
   $('#eksCsv').onclick = function () {
-    var b = bk(), baris = [['Bagian', 'Tanggal', 'Rumah', 'Nama / Keterangan', 'Status / Jenis', 'Jumlah']];
-    D.warga.slice().sort(function (x, y) { return rumah(x).localeCompare(rumah(y), 'id', { numeric: true }); }).forEach(function (w) {
-      var l = lunasDi(b, w.id); baris.push(['Iuran ' + namaBulan(b), l ? D.bayar[b][w.id] : '', rumah(w), w.nama, l ? 'Lunas' : 'Belum', l ? D.pengaturan.iuran : 0]);
+    var b = bk(), baris = [['Bagian', 'Tanggal', 'Divisi - NIA', 'Nama / Keterangan', 'Status / Jenis', 'Jumlah']];
+    D.warga.slice().sort(function (x, y) { return kodeAnggota(x).localeCompare(kodeAnggota(y), 'id', { numeric: true }); }).forEach(function (w) {
+      var l = lunasDi(b, w.id); baris.push(['Pembayaran ' + namaBulan(b), l ? D.bayar[b][w.id] : '', kodeAnggota(w), w.nama, l ? 'Lunas' : 'Belum', l ? D.pengaturan.iuran : 0]);
     });
     D.kas.slice().sort(function (x, y) { return x.tgl < y.tgl ? -1 : 1; }).forEach(function (x) { baris.push(['Kas', x.tgl, '', x.ket, x.jenis, (x.jenis === 'masuk' ? 1 : -1) * x.jumlah]); });
-    unduh('iuran-kas-' + b + '.csv', '﻿' + baris.map(function (r) { return r.map(sel).join(','); }).join('\r\n'), 'text/csv;charset=utf-8');
-    toast('CSV diunduh: iuran ' + namaBulan(b) + ' + semua kas');
+    unduh('pembayaran-kas-' + b + '.csv', '\uFEFF' + baris.map(function (r) { return r.map(sel).join(','); }).join('\r\n'), 'text/csv;charset=utf-8');
+    toast('CSV diunduh: pembayaran ' + namaBulan(b) + ' + semua kas');
   };
-  $('#eksJson').onclick = function () { unduh('backup-iuran-kas-' + hariIni() + '.json', JSON.stringify(D, null, 2), 'application/json'); toast('Backup JSON diunduh'); };
+  $('#eksJson').onclick = function () { unduh('backup-pembayaran-kas-' + hariIni() + '.json', JSON.stringify(D, null, 2), 'application/json'); toast('Backup JSON diunduh'); };
   $('#impJson').onclick = function () { if (!wajibAdmin()) return; $('#berkasJson').click(); };
   $('#berkasJson').onchange = function () {
     if (!wajibAdmin()) { this.value = ''; return; }
@@ -808,7 +831,7 @@ var ID_DOKUMEN = 'utama';
     f.text().then(async function (t) {
       var d = JSON.parse(t);
       if (!d || !Array.isArray(d.warga) || !Array.isArray(d.kas)) throw new Error('format');
-      if (!confirm('Pulihkan data server dari ' + f.name + '? Data sekarang akan diganti (' + d.warga.length + ' warga, ' + d.kas.length + ' transaksi).')) return;
+      if (!confirm('Pulihkan data server dari ' + f.name + '? Data sekarang akan diganti (' + d.warga.length + ' anggota, ' + d.kas.length + ' transaksi).')) return;
       var cadangan = JSON.parse(JSON.stringify(D));
       migrasi(d);
       D = d;
@@ -816,7 +839,7 @@ var ID_DOKUMEN = 'utama';
       if (!ok) { D = cadangan; return; }
       render();
       toast('Data dipulihkan ke server');
-    }).catch(function () { toast('Berkas bukan backup Iuran & Kas RT yang valid'); }).then(function () { self.value = ''; });
+    }).catch(function () { toast('Berkas bukan backup yang valid'); }).then(function () { self.value = ''; });
   };
 
   /* Mulai */
