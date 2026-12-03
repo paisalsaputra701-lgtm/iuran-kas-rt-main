@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="tema.css">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Iuran &amp; Kas RT</title>
+<title>Iuran &amp; Keuangan Mapala</title>
 <meta name="description" content="Catat iuran bulanan warga, saldo kas, pengingat WhatsApp, dan laporan bulanan RT dalam satu layar.">
 <meta name="theme-color" content="#10291c">
 <link rel="icon" href="ikon.svg" type="image/svg+xml">
@@ -30,7 +30,7 @@
 <header class="atas" data-bagian="nav">
   <div class="merek">
     <span class="merek-logo" data-bagian="aksen" aria-hidden="true"><img class="logo-rt" alt="" data-logo></span>
-    <span class="merek-teks"><b data-tema-nama>Kas RT</b><small id="subBendahara"> Reva Tetti (Bakil) </small></span>
+    <span class="merek-teks"><b data-tema-nama>Keuangan Mapala</b><small id="subBendahara"> Reva Tetti (Bakil) Bendahara </small></span>
   </div>
   <div class="atas-aksi">
     <button class="btn btn-garis btn-kecil" id="btnAdmin" type="button" aria-pressed="false">Login Admin</button>
@@ -46,7 +46,7 @@
   <section class="pahlawan" data-bagian="nav" aria-labelledby="judulSaldo">
     <div class="pahlawan-atas">
       <div class="saldo">
-        <p class="label-redup" id="judulSaldo">Saldo kas sekarang</p>
+        <p class="label-redup" id="judulSaldo">Saldo kas mapala sekarang</p>
         <p class="saldo-angka" data-bagian="teks"><span class="rp">Rp</span><span id="angkaSaldo">0</span></p>
         <p class="saldo-ubah" id="saldoUbah"></p>
       </div>
@@ -72,13 +72,13 @@
     <section class="kartu daftar-kartu" id="daftar" data-bagian="panel" aria-labelledby="judulDaftar" tabindex="-1">
       <div class="kartu-kepala">
         <div>
-          <h2 id="judulDaftar">Iuran warga</h2>
+          <h2 id="judulDaftar">Pembayaran anggota</h2>
           <p class="sub" id="subDaftar">Ketuk nama untuk menandai lunas</p>
         </div>
         <button class="btn btn-garis btn-kecil" id="btnTambahWarga" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Warga</span></button>
       </div>
       <div class="saring">
-        <label class="cari"><span class="sr">Cari warga</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg><input id="cari" type="search" placeholder="Cari nama atau rumah" autocomplete="off"></label>
+        <label class="cari"><span class="sr">Cari wanggota</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg><input id="cari" type="search" placeholder="Cari nama atau rumah" autocomplete="off"></label>
         <div class="chip-grup" role="group" aria-label="Saring status">
           <button class="chip" type="button" data-saring="semua" aria-pressed="true">Semua <i id="nSemua">0</i></button>
           <button class="chip" type="button" data-saring="belum" aria-pressed="false">Belum <i id="nBelum">0</i></button>
@@ -144,7 +144,7 @@
       </div>
     </aside>
   </div>
-  <p class="kaki">Data tersimpan di server Supabase. · Dibuat oleh Maliki Studio</p>
+  <p class="kaki">Data tersimpan di server </p>
 </main>
 
 <div class="latar-modal" id="modal" hidden>
@@ -158,6 +158,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="data.js"></script>
 <script src="app.js"></script>
-  <p class="kredit-maliki" style="margin:24px auto 112px;padding:0 16px;text-align:center;font:12px/1.5 system-ui,sans-serif;opacity:.7">Template oleh <a href="https://malikisaputra.biz.id" target="_blank" rel="noopener" style="color:inherit">@malikisaputra</a></p>
+  <p class="kredit-maliki" style="margin:24px auto 112px;padding:0 16px;text-align:center;font:12px/1.5 system-ui,sans-serif;opacity:.7"><a href="https://malikisaputra.biz.id" target="_blank" rel="noopener" style="color:inherit">paisalsaputra</a></p>
 </body>
 </html>
