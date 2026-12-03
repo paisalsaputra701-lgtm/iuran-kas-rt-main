@@ -700,27 +700,27 @@ var ID_DOKUMEN = 'utama';
         if (ub) ub.onclick = function () { formWarga(w); };
       });
   }
-  function formWarga(w) {
+function formWarga(w) {
     if (!wajibAdmin()) return;
     var baru = !w; w = w || { nama: '', blok: '', no: '', hp: '' };
     bukaModal(baru ? 'Tambah anggota' : 'Ubah data anggota',
       '<form id="fW" novalidate class="form-kas">' +
       '<label class="field"><span>Nama anggota</span><input name="nama" required maxlength="60" value="' + esc(w.nama) + '" autocomplete="off"></label>' +
-      '<div class="dua"><label class="field"><span>Divisi</span><input name="blok" required maxlength="40" placeholder="mis. Konservasi" value="' + esc(w.blok) + '"></label><label class="field"><span>NIA (15 angka)</span><input name="no" required inputmode="numeric" maxlength="15" placeholder="15 digit angka" value="' + esc(w.no) + '"></label></div>' +
+      '<div class="dua"><label class="field"><span>Divisi</span><input name="blok" required maxlength="40" placeholder="mis. Konservasi" value="' + esc(w.blok) + '"></label><label class="field"><span>NIA (12 angka &amp; huruf)</span><input name="no" required maxlength="12" placeholder="12 karakter angka &amp; huruf" value="' + esc(w.no) + '"></label></div>' +
       '<label class="field"><span>No. WhatsApp (opsional)</span><input name="hp" type="tel" inputmode="tel" maxlength="16" placeholder="08xxxxxxxxxx" value="' + esc(w.hp) + '"></label>' +
       '<p class="galat" id="gW" role="alert"></p>' +
       '<div class="baris-aksi"><button class="btn" type="submit">Simpan</button>' + (baru ? '' : '<button class="btn btn-bahaya" type="button" id="hapusW">' + IK.hapus + '<span>Hapus anggota</span></button>') + '</div></form>',
       function (r) {
         var f = $('#fW', r);
         f.no.addEventListener('input', function () {
-          this.value = this.value.replace(/\D/g, '').slice(0, 15);
+          this.value = this.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 12);
         });
         f.addEventListener('submit', async function (e) {
           e.preventDefault();
           if (!wajibAdmin()) return;
           var nama = f.nama.value.trim();
           var blok = f.blok.value.trim();
-          var no = f.no.value.replace(/\D/g, '');
+          var no = f.no.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
           [f.nama, f.blok, f.no].forEach(function (x) { x.removeAttribute('aria-invalid'); });
           if (!nama) {
             f.nama.setAttribute('aria-invalid', 'true');
@@ -734,9 +734,9 @@ var ID_DOKUMEN = 'utama';
             f.blok.focus();
             return;
           }
-          if (no.length !== 15) {
+          if (no.length !== 12) {
             f.no.setAttribute('aria-invalid', 'true');
-            $('#gW', r).textContent = 'NIA harus terdiri dari tepat 15 angka.';
+            $('#gW', r).textContent = 'NIA harus terdiri dari tepat 12 karakter angka dan huruf.';
             f.no.focus();
             return;
           }
