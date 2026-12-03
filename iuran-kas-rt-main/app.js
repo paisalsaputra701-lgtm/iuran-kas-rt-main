@@ -2,7 +2,7 @@
 /* Iuran & Kas RT — logika aplikasi dengan penyimpanan server Supabase + akses Admin vs Anggota. */
 /* KONFIG gambar: ganti logo cukup timpa img/logo-rt.svg (atau ubah path ke .png/.jpg). */
 var KONFIG = {
-  logo: 'img/logo-rt.svg',             // logo RT: header + laporan cetak
+  logo: 'img/LOGO-MAPALA',             // logo RT: header + laporan cetak
   contohBukti: 'img/contoh-bukti.svg', // contoh rasio foto bukti bayar (3:4)
   maksFoto: 400                        // sisi terpanjang foto bukti (px) sebelum disimpan
 };
